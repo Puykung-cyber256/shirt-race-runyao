@@ -1,0 +1,137 @@
+/**
+ * Google Apps Script — หลังบ้านของเว็บสั่งเสื้อ RUNยาว
+ * หน้าที่: รับออเดอร์จาก Next.js → บันทึกลง Google Sheet + อัปสลิปขึ้น Google Drive
+ *          และส่งรายการออเดอร์กลับให้หน้า Admin
+ *
+ * ตั้งค่าใน Project Settings → Script Properties (ดู README.md):
+ *   SHEET_ID   = ไอดีของ Google Sheet
+ *   FOLDER_ID  = ไอดีโฟลเดอร์ Drive สำหรับเก็บสลิป
+ *   SECRET     = สตริงลับ (ต้องตรงกับ APPS_SCRIPT_SECRET ฝั่ง Next.js)
+ */
+
+var HEADERS = [
+  "Timestamp",
+  "OrderID",
+  "Name",
+  "Phone",
+  "ItemsText",
+  "ItemsJSON",
+  "TotalQty",
+  "PaymentMethod",
+  "TotalAmount",
+  "SlipURL",
+  "Status",
+];
+
+function doGet() {
+  return jsonOut({ status: "ok", message: "Runyao order backend is running" });
+}
+
+function doPost(e) {
+  try {
+    var body = JSON.parse(e.postData.contents);
+    var props = PropertiesService.getScriptProperties();
+
+    if (body.secret !== props.getProperty("SECRET")) {
+      return jsonOut({ status: "error", message: "unauthorized" });
+    }
+
+    if (body.action === "create") return createOrder(body, props);
+    if (body.action === "list") return listOrders(props);
+    return jsonOut({ status: "error", message: "unknown action" });
+  } catch (err) {
+    return jsonOut({ status: "error", message: String(err) });
+  }
+}
+
+function getSheet(props) {
+  var ss = SpreadsheetApp.openById(props.getProperty("SHEET_ID"));
+  var sheet = ss.getSheets()[0];
+  if (sheet.getLastRow() === 0) {
+    sheet.appendRow(HEADERS);
+    sheet.getRange(1, 1, 1, HEADERS.length).setFontWeight("bold");
+    sheet.setFrozenRows(1);
+  }
+  return sheet;
+}
+
+function createOrder(data, props) {
+  var sheet = getSheet(props);
+  var now = new Date();
+  var orderId = "RY" + Utilities.formatDate(now, "GMT+7", "yyMMdd-HHmmss");
+
+  var slipUrl = "-";
+  if (data.paymentMethod === "โอนเงิน" && data.slipBase64) {
+    slipUrl = saveSlip(data.slipBase64, orderId, data.customerName, props);
+  }
+
+  sheet.appendRow([
+    now, // Timestamp
+    orderId, // OrderID
+    data.customerName, // Name
+    "'" + data.phone, // Phone (นำหน้าด้วย ' กันเลข 0 หาย)
+    data.itemsText, // ItemsText
+    data.itemsJson, // ItemsJSON
+    data.totalQty, // TotalQty
+    data.paymentMethod, // PaymentMethod
+    data.totalAmount, // TotalAmount
+    slipUrl, // SlipURL
+    "ใหม่", // Status
+  ]);
+
+  return jsonOut({
+    status: "success",
+    orderId: orderId,
+    slipUrl: slipUrl,
+    timestamp: now.toISOString(),
+  });
+}
+
+function saveSlip(dataUrl, orderId, name, props) {
+  var folder = DriveApp.getFolderById(props.getProperty("FOLDER_ID"));
+  var parts = String(dataUrl).split(",");
+  var meta = parts[0]; // เช่น data:image/png;base64
+  var contentType = meta.substring(meta.indexOf(":") + 1, meta.indexOf(";"));
+  var ext = (contentType.split("/")[1] || "png").split("+")[0];
+  var bytes = Utilities.base64Decode(parts[1]);
+  var safeName = String(name).replace(/[\\/:*?"<>|]/g, "_");
+  var blob = Utilities.newBlob(
+    bytes,
+    contentType,
+    "slip_" + orderId + "_" + safeName + "." + ext
+  );
+  var file = folder.createFile(blob);
+  file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  return file.getUrl();
+}
+
+function listOrders(props) {
+  var sheet = getSheet(props);
+  var values = sheet.getDataRange().getValues();
+  var rows = [];
+  for (var i = 1; i < values.length; i++) {
+    var v = values[i];
+    if (!v[1]) continue; // ข้ามแถวที่ไม่มี OrderID
+    rows.push({
+      timestamp: v[0] instanceof Date ? v[0].toISOString() : String(v[0]),
+      orderId: v[1],
+      customerName: v[2],
+      phone: String(v[3]).replace(/^'/, ""),
+      itemsText: v[4],
+      itemsJson: v[5],
+      totalQty: v[6],
+      paymentMethod: v[7],
+      totalAmount: v[8],
+      slipUrl: v[9],
+      status: v[10],
+    });
+  }
+  rows.reverse(); // ใหม่สุดขึ้นก่อน
+  return jsonOut({ status: "success", rows: rows });
+}
+
+function jsonOut(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(
+    ContentService.MimeType.JSON
+  );
+}

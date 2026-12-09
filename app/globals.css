@@ -1,0 +1,31 @@
+@import "tailwindcss";
+
+/* ธีมสีส้ม (ตามโปรโตไทป์เดิม) */
+@theme {
+  --color-brand: #e65100;
+  --color-brand-dark: #bf360c;
+  --color-brand-accent: #d84315;
+  --color-page: #f4f6f8;
+}
+
+html,
+body {
+  background: var(--color-page);
+  color: #333;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ใช้ฟอนต์ Sarabun ที่โหลดผ่าน next/font (ตัวแปร --font-sarabun) */
+body {
+  font-family: var(--font-sarabun), system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+/* ซ่อน spinner ของ input[type=number] ให้ดูสะอาด */
+input[type="number"]::-webkit-outer-spin-button,
+input[type="number"]::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+input[type="number"] {
+  -moz-appearance: textfield;
+}
