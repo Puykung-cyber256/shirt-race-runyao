@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { SHIRT, PAYMENT } from "@/lib/config";
 import type { OrderRow } from "@/lib/types";
 import { formatBaht } from "@/lib/order";
+import { exportOrdersToExcel } from "@/lib/excel";
 
 export default function AdminPage() {
   const [authed, setAuthed] = useState(false);
@@ -13,6 +14,8 @@ export default function AdminPage() {
   const [rows, setRows] = useState<OrderRow[]>([]);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
 
   async function loadOrders() {
     setLoading(true);
@@ -67,6 +70,24 @@ export default function AdminPage() {
     setRows([]);
   }
 
+  // กรองตามช่วงวันที่ (เทียบตามเวลาท้องถิ่น)
+  const filteredRows = useMemo(() => {
+    return rows.filter((r) => {
+      const d = localDateStr(r.timestamp);
+      if (dateFrom && d < dateFrom) return false;
+      if (dateTo && d > dateTo) return false;
+      return true;
+    });
+  }, [rows, dateFrom, dateTo]);
+
+  function handleExport() {
+    const label =
+      dateFrom || dateTo
+        ? `${dateFrom || "เริ่มต้น"}_ถึง_${dateTo || "ล่าสุด"}`
+        : "ทั้งหมด";
+    exportOrdersToExcel(filteredRows, label);
+  }
+
   // ===== aggregations =====
   const summary = useMemo(() => {
     const byModel = new Map<string, number>();
@@ -77,7 +98,7 @@ export default function AdminPage() {
     let transferCount = 0;
     let cashCount = 0;
 
-    for (const r of rows) {
+    for (const r of filteredRows) {
       totalRevenue += r.totalAmount;
       if (r.paymentMethod === PAYMENT.TRANSFER) transferCount++;
       else if (r.paymentMethod === PAYMENT.CASH) cashCount++;
@@ -90,7 +111,7 @@ export default function AdminPage() {
       }
     }
     return {
-      totalOrders: rows.length,
+      totalOrders: filteredRows.length,
       totalShirts,
       totalRevenue,
       transferCount,
@@ -99,7 +120,7 @@ export default function AdminPage() {
       bySize,
       matrix,
     };
-  }, [rows]);
+  }, [filteredRows]);
 
   if (checking) {
     return (
@@ -169,6 +190,51 @@ export default function AdminPage() {
         </p>
       )}
       {loading && <p className="mb-4 text-sm text-gray-500">กำลังโหลด...</p>}
+
+      {/* ตัวกรองวันที่ + ปุ่มดาวน์โหลด Excel */}
+      <div className="mb-5 flex flex-wrap items-end gap-3 rounded-xl border border-gray-200 bg-white p-4">
+        <div>
+          <label className="mb-1 block text-xs text-gray-500">จากวันที่</label>
+          <input
+            type="date"
+            value={dateFrom}
+            onChange={(e) => setDateFrom(e.target.value)}
+            className="rounded-md border border-gray-300 px-3 py-1.5 text-sm focus:border-brand focus:outline-none"
+          />
+        </div>
+        <div>
+          <label className="mb-1 block text-xs text-gray-500">ถึงวันที่</label>
+          <input
+            type="date"
+            value={dateTo}
+            onChange={(e) => setDateTo(e.target.value)}
+            className="rounded-md border border-gray-300 px-3 py-1.5 text-sm focus:border-brand focus:outline-none"
+          />
+        </div>
+        {(dateFrom || dateTo) && (
+          <button
+            onClick={() => {
+              setDateFrom("");
+              setDateTo("");
+            }}
+            className="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm text-gray-600 hover:bg-gray-50"
+          >
+            ล้างตัวกรอง
+          </button>
+        )}
+        <div className="ml-auto flex items-center gap-3">
+          <span className="text-sm text-gray-500">
+            แสดง {filteredRows.length} จาก {rows.length} ออเดอร์
+          </span>
+          <button
+            onClick={handleExport}
+            disabled={filteredRows.length === 0}
+            className="rounded-md bg-green-600 px-4 py-1.5 text-sm font-semibold text-white hover:bg-green-700 disabled:bg-gray-300"
+          >
+            ⬇ ดาวน์โหลด Excel
+          </button>
+        </div>
+      </div>
 
       {/* การ์ดสรุปยอดรวม */}
       <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -254,14 +320,16 @@ export default function AdminPage() {
             </tr>
           </thead>
           <tbody>
-            {rows.length === 0 && (
+            {filteredRows.length === 0 && (
               <tr>
                 <td colSpan={9} className="px-3 py-6 text-center text-gray-400">
-                  ยังไม่มีออเดอร์
+                  {rows.length === 0
+                    ? "ยังไม่มีออเดอร์"
+                    : "ไม่มีออเดอร์ในช่วงวันที่ที่เลือก"}
                 </td>
               </tr>
             )}
-            {rows.map((r, i) => (
+            {filteredRows.map((r, i) => (
               <tr key={`${r.orderId}-${i}`} className="border-t border-gray-100 align-top">
                 <td className="whitespace-nowrap px-3 py-2 text-gray-500">
                   {formatDateTime(r.timestamp)}
@@ -337,4 +405,14 @@ function formatDateTime(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
   return d.toLocaleString("th-TH", { dateStyle: "short", timeStyle: "short" });
+}
+
+// คืนค่า YYYY-MM-DD ตามเวลาท้องถิ่น (ใช้เทียบกับ input type=date)
+function localDateStr(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
 }
