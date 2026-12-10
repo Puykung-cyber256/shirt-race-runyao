@@ -57,8 +57,14 @@ const ReceiptCard = forwardRef<HTMLDivElement, Props>(function ReceiptCard(
             <div key={g.modelId} className="mb-2 last:mb-0">
               <p className="font-semibold">{g.modelName}</p>
               <div className="flex justify-between text-gray-600">
-                <span>{g.detail}</span>
-                <span className="whitespace-nowrap">{g.qty} ตัว</span>
+                <span>
+                  {g.detail}
+                  <span className="text-gray-400">
+                    {" "}
+                    · {g.qty}×{formatBaht(g.unitPrice)}
+                  </span>
+                </span>
+                <span className="whitespace-nowrap">{formatBaht(g.subtotal)} ฿</span>
               </div>
             </div>
           ))}
@@ -66,12 +72,7 @@ const ReceiptCard = forwardRef<HTMLDivElement, Props>(function ReceiptCard(
 
         {/* ยอดรวม */}
         <div className="mt-3 flex items-center justify-between border-t border-dashed border-gray-300 pt-3">
-          <div>
-            <p className="font-semibold">รวม {order.totalQty} ตัว</p>
-            <p className="text-xs text-gray-500">
-              ตัวละ {formatBaht(SHIRT.pricePerShirt)} บาท
-            </p>
-          </div>
+          <p className="font-semibold">รวม {order.totalQty} ตัว</p>
           <span className="text-xl font-bold text-brand-accent">
             {formatBaht(order.totalAmount)} บาท
           </span>

@@ -8,10 +8,11 @@ export type ShirtModel = {
   name: string;
   front: string; // path รูปด้านหน้า (ใน /public)
   back: string; // path รูปด้านหลัง
+  price?: number; // ราคาต่อตัว (บาท) — ถ้าไม่ระบุใช้ pricePerShirt เป็นค่าตั้งต้น
 };
 
 export const SHIRT = {
-  // ราคาต่อตัว (บาท) — ราคาเดียวทุกแบบทุกไซส์
+  // ราคาต่อตัว (บาท) — ค่าตั้งต้น ใช้เมื่อยังไม่ได้ตั้งราคาแยกตามแบบในหน้า Admin
   pricePerShirt: 200,
 
   // ชื่อร้าน/งาน (แสดงหัวเว็บ + ใบสรุป)

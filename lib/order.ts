@@ -11,6 +11,8 @@ export type ModelGroup = {
   modelId: string;
   modelName: string;
   qty: number;
+  unitPrice: number; // ราคาต่อตัวของแบบนี้
+  subtotal: number; // ยอดย่อย = qty × unitPrice
   // จำนวนแยกตามไซส์ เช่น [{size:"M",count:2},...]
   bySize: { size: string; count: number }[];
   // ข้อความ เช่น "M×2, L×1"
@@ -26,18 +28,22 @@ export function groupPieces(pieces: OrderPiece[]): ModelGroup[] {
         modelId: p.modelId,
         modelName: p.modelName,
         qty: 0,
+        unitPrice: p.price ?? 0,
+        subtotal: 0,
         bySize: [],
         detail: "",
       });
     }
     const g = map.get(p.modelId)!;
     g.qty += 1;
+    if (typeof p.price === "number") g.unitPrice = p.price;
     const sz = g.bySize.find((x) => x.size === p.size);
     if (sz) sz.count += 1;
     else g.bySize.push({ size: p.size, count: 1 });
   }
   const groups = Array.from(map.values());
   for (const g of groups) {
+    g.subtotal = g.qty * g.unitPrice;
     g.bySize.sort((a, b) => sizeOrder(a.size) - sizeOrder(b.size));
     g.detail = g.bySize.map((x) => `${x.size}×${x.count}`).join(", ");
   }

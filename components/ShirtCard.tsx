@@ -3,10 +3,12 @@
 import { useState } from "react";
 import type { ShirtModel } from "@/lib/config";
 import { SHIRT } from "@/lib/config";
+import { formatBaht } from "@/lib/order";
 
 type Props = {
   model: ShirtModel;
   index: number;
+  price: number;
   enabled: boolean;
   qty: number | "";
   sizes: string[];
@@ -18,6 +20,7 @@ type Props = {
 export default function ShirtCard({
   model,
   index,
+  price,
   enabled,
   qty,
   sizes,
@@ -46,6 +49,9 @@ export default function ShirtCard({
         />
         <span className="font-semibold">
           {index + 1}. {model.name}
+        </span>
+        <span className="ml-auto whitespace-nowrap rounded-full bg-brand/10 px-2.5 py-0.5 text-sm font-semibold text-brand-accent">
+          {formatBaht(price)} ฿
         </span>
       </label>
 

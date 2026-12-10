@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { SHIRT } from "@/lib/config";
 import { piecesToText } from "@/lib/order";
 import { callAppsScript } from "@/lib/appsScript";
+import { getModelsWithPrice } from "@/lib/catalog";
 import type { OrderPayload, OrderPiece } from "@/lib/types";
 
 type AppsScriptCreateResult = {
@@ -30,23 +31,29 @@ export async function POST(req: Request) {
         { status: 400 }
       );
     }
-    const validIds = new Set(SHIRT.models.map((m) => m.id));
+    // ดึงแบบเสื้อพร้อมราคาปัจจุบันจาก Sheet (ไม่เชื่อราคาจาก client)
+    const models = await getModelsWithPrice();
+    const modelById = new Map(models.map((m) => [m.id, m]));
     const validSizes = new Set(SHIRT.sizes);
     const clean: OrderPiece[] = [];
     for (const p of pieces) {
-      if (!validIds.has(p.modelId) || !validSizes.has(p.size)) {
+      const model = modelById.get(p.modelId);
+      if (!model || !validSizes.has(p.size)) {
         return NextResponse.json(
           { status: "error", message: "ข้อมูลแบบเสื้อหรือไซส์ไม่ถูกต้อง" },
           { status: 400 }
         );
       }
-      const model = SHIRT.models.find((m) => m.id === p.modelId)!;
-      clean.push({ modelId: p.modelId, modelName: model.name, size: p.size });
+      const price = model.price ?? SHIRT.pricePerShirt;
+      clean.push({ modelId: p.modelId, modelName: model.name, size: p.size, price });
     }
 
-    // คำนวณยอดฝั่ง server (ไม่เชื่อค่าจาก client)
+    // คำนวณยอดฝั่ง server ตามราคาต่อแบบ (ไม่เชื่อค่าจาก client)
     const totalQty = clean.length;
-    const totalAmount = totalQty * SHIRT.pricePerShirt;
+    const totalAmount = clean.reduce(
+      (sum, p) => sum + (p.price ?? SHIRT.pricePerShirt),
+      0
+    );
 
     const result = await callAppsScript<AppsScriptCreateResult>({
       action: "create",

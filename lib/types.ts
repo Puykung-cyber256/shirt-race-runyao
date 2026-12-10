@@ -5,6 +5,7 @@ export type OrderPiece = {
   modelId: string;
   modelName: string;
   size: string;
+  price?: number; // ราคาต่อตัว ณ ตอนสั่ง (คำนวณฝั่ง server เพื่อให้ใบสรุปแยกยอดได้)
 };
 
 // payload ที่ส่งจากฟอร์ม → /api/order → Apps Script

@@ -7,6 +7,7 @@
 2. คัดลอก **Sheet ID** จาก URL:
    `https://docs.google.com/spreadsheets/d/`**`<SHEET_ID>`**`/edit`
    > หัวตารางจะถูกสร้างอัตโนมัติเมื่อมีออเดอร์แรกเข้ามา
+   > และชีต **`Prices`** (เก็บราคาเสื้อแยกตามแบบ) จะถูกสร้างอัตโนมัติเมื่อแอดมินบันทึกราคาครั้งแรก
 
 ## 2) สร้างโฟลเดอร์ Drive สำหรับเก็บสลิป
 1. ไปที่ https://drive.google.com สร้างโฟลเดอร์ใหม่ (เช่น "สลิปเสื้อ RUNยาว")
@@ -48,6 +49,9 @@
 ## อัปเดตโค้ดภายหลัง
 ถ้าแก้ `Code.gs` แล้ว ต้อง **Deploy → Manage deployments → แก้ไข (ดินสอ) → Version: New version → Deploy**
 เพื่อให้ URL เดิมใช้โค้ดใหม่ (URL ไม่เปลี่ยน)
+
+> **ฟีเจอร์ตั้งราคาจากหน้า Admin:** ต้องวาง `Code.gs` เวอร์ชันใหม่ (ที่มี action `listPrices`/`savePrices`)
+> แล้ว Deploy เวอร์ชันใหม่ตามขั้นตอนข้างบน ระบบจะสร้างชีต `Prices` ให้เองเมื่อกดบันทึกราคาครั้งแรก
 
 ## เชื่อมกับ Next.js
 ใส่ค่าในไฟล์ `.env.local` (และใน Vercel → Project Settings → Environment Variables):

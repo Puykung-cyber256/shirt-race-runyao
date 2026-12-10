@@ -38,6 +38,8 @@ function doPost(e) {
 
     if (body.action === "create") return createOrder(body, props);
     if (body.action === "list") return listOrders(props);
+    if (body.action === "listPrices") return listPrices(props);
+    if (body.action === "savePrices") return savePrices(body, props);
     return jsonOut({ status: "error", message: "unknown action" });
   } catch (err) {
     return jsonOut({ status: "error", message: String(err) });
@@ -128,6 +130,65 @@ function listOrders(props) {
   }
   rows.reverse(); // ใหม่สุดขึ้นก่อน
   return jsonOut({ status: "success", rows: rows });
+}
+
+// ===================================================================
+//  ราคาเสื้อแยกตามแบบ — เก็บในชีต "Prices" (คอลัมน์: ModelID | Price)
+// ===================================================================
+
+var PRICES_SHEET = "Prices";
+var PRICES_HEADERS = ["ModelID", "Price"];
+
+function getPricesSheet(props) {
+  var ss = SpreadsheetApp.openById(props.getProperty("SHEET_ID"));
+  var sheet = ss.getSheetByName(PRICES_SHEET);
+  if (!sheet) {
+    sheet = ss.insertSheet(PRICES_SHEET);
+    sheet.appendRow(PRICES_HEADERS);
+    sheet.getRange(1, 1, 1, PRICES_HEADERS.length).setFontWeight("bold");
+    sheet.setFrozenRows(1);
+  }
+  return sheet;
+}
+
+function listPrices(props) {
+  var sheet = getPricesSheet(props);
+  var values = sheet.getDataRange().getValues();
+  var prices = {};
+  for (var i = 1; i < values.length; i++) {
+    var id = String(values[i][0]).trim();
+    if (!id) continue;
+    var price = Number(values[i][1]);
+    if (!isNaN(price)) prices[id] = price;
+  }
+  return jsonOut({ status: "success", prices: prices });
+}
+
+function savePrices(data, props) {
+  var list = data.prices;
+  if (!Array.isArray(list)) {
+    return jsonOut({ status: "error", message: "prices ต้องเป็น array" });
+  }
+  var sheet = getPricesSheet(props);
+
+  // ล้างข้อมูลเดิมทั้งหมด (คงหัวตารางไว้) แล้วเขียนใหม่ทั้งชีต
+  var lastRow = sheet.getLastRow();
+  if (lastRow > 1) {
+    sheet.getRange(2, 1, lastRow - 1, PRICES_HEADERS.length).clearContent();
+  }
+
+  var rows = [];
+  for (var i = 0; i < list.length; i++) {
+    var id = String(list[i].modelId || "").trim();
+    var price = Number(list[i].price);
+    if (!id || isNaN(price)) continue;
+    rows.push([id, price]);
+  }
+  if (rows.length > 0) {
+    sheet.getRange(2, 1, rows.length, PRICES_HEADERS.length).setValues(rows);
+  }
+
+  return jsonOut({ status: "success", saved: rows.length });
 }
 
 function jsonOut(obj) {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { SHIRT, PAYMENT } from "@/lib/config";
 import type { OrderPiece, CompletedOrder, OrderResult } from "@/lib/types";
@@ -35,6 +35,31 @@ export default function OrderPage() {
   const [slipPreview, setSlipPreview] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  // ราคาต่อแบบ (ดึงจาก /api/catalog) — ยังไม่โหลดเสร็จใช้ค่าตั้งต้นไปก่อน
+  const [priceMap, setPriceMap] = useState<Record<string, number>>({});
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const res = await fetch("/api/catalog", { cache: "no-store" });
+        const data = await res.json();
+        if (!active || !data.ok) return;
+        const map: Record<string, number> = {};
+        for (const m of data.models as { id: string; price?: number }[]) {
+          if (typeof m.price === "number") map[m.id] = m.price;
+        }
+        setPriceMap(map);
+      } catch {
+        /* ใช้ราคาตั้งต้น */
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const priceOf = (id: string) => priceMap[id] ?? SHIRT.pricePerShirt;
 
   // ===== live totals =====
   const { pieces, totalQty, totalAmount } = useMemo(() => {
@@ -43,16 +68,17 @@ export default function OrderPage() {
       const st = models[m.id];
       if (!st.enabled) continue;
       const q = typeof st.qty === "number" ? st.qty : 0;
+      const price = priceMap[m.id] ?? SHIRT.pricePerShirt;
       for (let i = 0; i < q; i++) {
-        pcs.push({ modelId: m.id, modelName: m.name, size: st.sizes[i] ?? "" });
+        pcs.push({ modelId: m.id, modelName: m.name, size: st.sizes[i] ?? "", price });
       }
     }
     return {
       pieces: pcs,
       totalQty: pcs.length,
-      totalAmount: pcs.length * SHIRT.pricePerShirt,
+      totalAmount: pcs.reduce((s, p) => s + (p.price ?? SHIRT.pricePerShirt), 0),
     };
-  }, [models]);
+  }, [models, priceMap]);
 
   const groups = useMemo(() => groupPieces(pieces), [pieces]);
 
@@ -156,9 +182,7 @@ export default function OrderPage() {
           <h1 className="text-xl font-bold text-brand-accent">
             ฟอร์มสั่ง{SHIRT.brandName}
           </h1>
-          <p className="text-sm text-gray-500">
-            ราคาตัวละ {formatBaht(SHIRT.pricePerShirt)} บาท
-          </p>
+          <p className="text-sm text-gray-500">ราคาตามแต่ละแบบเสื้อด้านล่าง</p>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -198,6 +222,7 @@ export default function OrderPage() {
                   key={m.id}
                   model={m}
                   index={i}
+                  price={priceOf(m.id)}
                   enabled={models[m.id].enabled}
                   qty={models[m.id].qty}
                   sizes={models[m.id].sizes}
@@ -221,15 +246,19 @@ export default function OrderPage() {
                       <span className="text-gray-400">
                         ({g.detail || "ยังไม่เลือกไซส์"})
                       </span>
+                      <span className="text-gray-400">
+                        {" "}
+                        · {g.qty}×{formatBaht(g.unitPrice)}
+                      </span>
                     </span>
-                    <span className="whitespace-nowrap">{g.qty} ตัว</span>
+                    <span className="whitespace-nowrap font-medium">
+                      {formatBaht(g.subtotal)} ฿
+                    </span>
                   </li>
                 ))}
               </ul>
               <div className="mt-3 flex items-center justify-between border-t border-orange-200 pt-2">
-                <span className="font-semibold">
-                  รวม {totalQty} ตัว × {formatBaht(SHIRT.pricePerShirt)}
-                </span>
+                <span className="font-semibold">รวม {totalQty} ตัว</span>
                 <span className="text-lg font-bold text-brand-accent">
                   {formatBaht(totalAmount)} บาท
                 </span>

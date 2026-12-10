@@ -16,6 +16,7 @@ export default function AdminPage() {
   const [loadError, setLoadError] = useState("");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
+  const [tab, setTab] = useState<"summary" | "prices">("summary");
 
   async function loadOrders() {
     setLoading(true);
@@ -184,6 +185,24 @@ export default function AdminPage() {
         </div>
       </div>
 
+      {/* แท็บสลับ สรุปยอด / ตั้งราคา */}
+      <div className="mb-5 flex gap-2 border-b border-gray-200">
+        <TabButton
+          active={tab === "summary"}
+          onClick={() => setTab("summary")}
+          label="สรุปยอด"
+        />
+        <TabButton
+          active={tab === "prices"}
+          onClick={() => setTab("prices")}
+          label="ตั้งราคาเสื้อ"
+        />
+      </div>
+
+      {tab === "prices" ? (
+        <PricesTab />
+      ) : (
+        <>
       {loadError && (
         <p className="mb-4 rounded-md bg-red-50 px-3 py-2 text-sm text-red-600">
           {loadError}
@@ -370,7 +389,32 @@ export default function AdminPage() {
           </tbody>
         </table>
       </section>
+        </>
+      )}
     </main>
+  );
+}
+
+function TabButton({
+  active,
+  onClick,
+  label,
+}: {
+  active: boolean;
+  onClick: () => void;
+  label: string;
+}) {
+  return (
+    <button
+      onClick={onClick}
+      className={`-mb-px border-b-2 px-4 py-2 text-sm font-semibold transition ${
+        active
+          ? "border-brand text-brand-accent"
+          : "border-transparent text-gray-500 hover:text-gray-700"
+      }`}
+    >
+      {label}
+    </button>
   );
 }
 
@@ -397,6 +441,132 @@ function StatCard({
       >
         {value}
       </p>
+    </div>
+  );
+}
+
+// ===== แท็บตั้งราคาเสื้อ =====
+function PricesTab() {
+  const [inputs, setInputs] = useState<Record<string, string>>({});
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [msg, setMsg] = useState("");
+  const [err, setErr] = useState("");
+
+  async function load() {
+    setLoading(true);
+    setErr("");
+    try {
+      const res = await fetch("/api/catalog", { cache: "no-store" });
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.message || "โหลดราคาไม่สำเร็จ");
+      const next: Record<string, string> = {};
+      for (const m of data.models as { id: string; price?: number }[]) {
+        next[m.id] = String(m.price ?? SHIRT.pricePerShirt);
+      }
+      setInputs(next);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "เกิดข้อผิดพลาด");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function handleSave() {
+    setSaving(true);
+    setMsg("");
+    setErr("");
+    try {
+      const prices = SHIRT.models.map((m) => ({
+        modelId: m.id,
+        price: Number(inputs[m.id]),
+      }));
+      const bad = prices.find((p) => !Number.isFinite(p.price) || p.price < 0);
+      if (bad) throw new Error("กรุณากรอกราคาเป็นตัวเลขไม่ติดลบให้ครบทุกแบบ");
+
+      const res = await fetch("/api/admin/prices", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prices }),
+      });
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.message || "บันทึกราคาไม่สำเร็จ");
+      setMsg("บันทึกราคาเรียบร้อยแล้ว ✓");
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "เกิดข้อผิดพลาด");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (loading) {
+    return <p className="text-sm text-gray-500">กำลังโหลดราคา...</p>;
+  }
+
+  return (
+    <div className="rounded-xl border border-gray-200 bg-white p-4 sm:p-6">
+      <h2 className="mb-1 text-base font-bold text-brand-accent">ตั้งราคาเสื้อ</h2>
+      <p className="mb-4 text-sm text-gray-500">
+        กำหนดราคาต่อตัว (บาท) แยกตามแต่ละแบบ แล้วกดบันทึก
+      </p>
+
+      <div className="divide-y divide-gray-100">
+        {SHIRT.models.map((m) => (
+          <div key={m.id} className="flex items-center gap-3 py-3">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={m.front}
+              alt={m.name}
+              className="h-14 w-12 shrink-0 rounded border border-gray-200 bg-white object-contain"
+            />
+            <span className="flex-1 text-sm font-medium">{m.name}</span>
+            <div className="flex items-center gap-1">
+              <input
+                type="number"
+                min={0}
+                inputMode="numeric"
+                value={inputs[m.id] ?? ""}
+                onChange={(e) =>
+                  setInputs((prev) => ({ ...prev, [m.id]: e.target.value }))
+                }
+                className="w-28 rounded-md border border-gray-300 px-3 py-2 text-right text-sm focus:border-brand focus:outline-none"
+              />
+              <span className="text-sm text-gray-500">฿</span>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {err && (
+        <p className="mt-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-600">{err}</p>
+      )}
+      {msg && (
+        <p className="mt-3 rounded-md bg-green-50 px-3 py-2 text-sm text-green-700">
+          {msg}
+        </p>
+      )}
+
+      <div className="mt-4 flex items-center gap-2">
+        <button
+          onClick={handleSave}
+          disabled={saving}
+          className="rounded-lg bg-brand px-5 py-2.5 text-sm font-bold text-white hover:bg-brand-dark disabled:bg-gray-300"
+        >
+          {saving ? "กำลังบันทึก..." : "บันทึกราคา"}
+        </button>
+        <button
+          onClick={load}
+          disabled={saving}
+          className="rounded-md border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-600 hover:bg-gray-50"
+        >
+          โหลดค่าล่าสุด
+        </button>
+      </div>
     </div>
   );
 }
