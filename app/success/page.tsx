@@ -4,12 +4,15 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import type { CompletedOrder } from "@/lib/types";
 import ReceiptCard from "@/components/ReceiptCard";
-import { downloadNodeAsPng } from "@/lib/receipt";
+import { nodeToPng, saveImage, isInAppBrowser } from "@/lib/receipt";
 
 export default function SuccessPage() {
   const [order, setOrder] = useState<CompletedOrder | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [pngUrl, setPngUrl] = useState<string | null>(null);
+  const [saveMsg, setSaveMsg] = useState("");
+  const [inApp, setInApp] = useState(false);
   const receiptRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -19,17 +22,29 @@ export default function SuccessPage() {
     } catch {
       /* ignore */
     }
+    setInApp(isInAppBrowser());
     setLoaded(true);
   }, []);
 
   async function handleDownload() {
     if (!receiptRef.current || !order) return;
     setSaving(true);
+    setSaveMsg("");
     try {
-      await downloadNodeAsPng(
-        receiptRef.current,
+      const { dataUrl, blob } = await nodeToPng(receiptRef.current);
+      const result = await saveImage(
+        dataUrl,
+        blob,
         `ออเดอร์_${order.orderId}_${order.customerName}`
       );
+      // โชว์รูปจริงไว้เสมอ เผื่อดาวน์โหลด/แชร์ไม่สำเร็จ ผู้ใช้กดค้างเซฟเองได้
+      setPngUrl(dataUrl);
+      if (result === "shared")
+        setSaveMsg("เปิดเมนูแชร์แล้ว — เลือก “บันทึกรูปภาพ” เพื่อเก็บไว้");
+      else if (result === "downloaded") setSaveMsg("บันทึกรูปลงเครื่องแล้ว ✓");
+      else setSaveMsg("กดค้างที่รูปด้านล่าง แล้วเลือก “บันทึกรูปภาพ”");
+    } catch {
+      setSaveMsg("สร้างรูปไม่สำเร็จ ลองใหม่อีกครั้ง");
     } finally {
       setSaving(false);
     }
@@ -69,6 +84,13 @@ export default function SuccessPage() {
       </div>
 
       <div className="mx-auto mt-6 flex max-w-[360px] flex-col gap-2">
+        {inApp && !pngUrl && (
+          <p className="rounded-lg bg-amber-50 px-3 py-2 text-center text-xs text-amber-700">
+            กำลังเปิดผ่านแอป LINE — กดปุ่มด้านล่าง ถ้าบันทึกไม่ได้ให้
+            <span className="font-semibold"> กดค้างที่รูป</span> เพื่อเซฟ
+            หรือแตะ ⋯ มุมขวาบนเพื่อ “เปิดในเบราว์เซอร์”
+          </p>
+        )}
         <button
           onClick={handleDownload}
           disabled={saving}
@@ -83,6 +105,28 @@ export default function SuccessPage() {
           สั่งเพิ่มอีกออเดอร์
         </Link>
       </div>
+
+      {/* รูปสำหรับกดค้างบันทึกเอง (fallback สากล โดยเฉพาะใน LINE) */}
+      {pngUrl && (
+        <div className="mx-auto mt-5 max-w-[360px]">
+          {saveMsg && (
+            <p className="mb-2 rounded-lg bg-green-50 px-3 py-2 text-center text-sm text-green-700">
+              {saveMsg}
+            </p>
+          )}
+          <div className="rounded-xl border border-dashed border-brand/50 bg-orange-50/40 p-3 text-center">
+            <p className="mb-2 text-xs font-medium text-brand-accent">
+              👇 กดค้างที่รูป แล้วเลือก “บันทึกรูปภาพ”
+            </p>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={pngUrl}
+              alt="ใบสรุปการสั่งซื้อ"
+              className="mx-auto w-full rounded-lg border border-gray-200"
+            />
+          </div>
+        </div>
+      )}
     </main>
   );
 }
