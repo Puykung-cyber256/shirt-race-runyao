@@ -82,19 +82,29 @@ export default function SuccessPage() {
         </p>
       </div>
 
+      {/* แจ้งเตือนเมื่อเปิดผ่านแอป LINE — ให้ไปเปิดในเบราว์เซอร์เพื่อบันทึกรูป */}
+      {inApp && (
+        <div className="mx-auto mb-5 max-w-[360px] rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-800">
+          <p className="mb-1 flex items-center gap-2 font-bold">
+            <span>📱</span> กำลังเปิดในแอป LINE
+          </p>
+          <p className="text-sm leading-relaxed">
+            การบันทึกรูปในแอป LINE มักใช้ไม่ได้ ถ้าต้องการบันทึกใบสรุป กรุณา
+            <span className="font-semibold">เปิดในเบราว์เซอร์</span>:
+            <br />
+            แตะ <span className="font-semibold">⋯</span> (มุมขวาบน) → เลือก{" "}
+            <span className="font-semibold">“เปิดในเบราว์เซอร์”</span>{" "}
+            แล้วกดบันทึกอีกครั้ง
+          </p>
+        </div>
+      )}
+
       {/* ใบสรุป (ใช้เป็นภาพที่ดาวน์โหลด) */}
       <div className="flex justify-center">
         <ReceiptCard ref={receiptRef} order={order} />
       </div>
 
       <div className="mx-auto mt-6 flex max-w-[360px] flex-col gap-2">
-        {inApp && !pngUrl && (
-          <p className="rounded-lg bg-amber-50 px-3 py-2 text-center text-xs text-amber-700">
-            กำลังเปิดผ่านแอป LINE — กดปุ่มด้านล่าง ถ้าบันทึกไม่ได้ให้
-            <span className="font-semibold"> กดค้างที่รูป</span> เพื่อเซฟ
-            หรือแตะ ⋯ มุมขวาบนเพื่อ “เปิดในเบราว์เซอร์”
-          </p>
-        )}
         <button
           onClick={handleDownload}
           disabled={saving}
