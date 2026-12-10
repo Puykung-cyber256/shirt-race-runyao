@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import type { CompletedOrder } from "@/lib/types";
 import ReceiptCard from "@/components/ReceiptCard";
-import { nodeToPng, saveImage, isInAppBrowser } from "@/lib/receipt";
+import { nodeToPng, isInAppBrowser } from "@/lib/receipt";
 
 export default function SuccessPage() {
   const [order, setOrder] = useState<CompletedOrder | null>(null);
@@ -43,15 +43,10 @@ export default function SuccessPage() {
       const objectUrl = URL.createObjectURL(blob);
       urlRef.current = objectUrl;
 
-      const result = await saveImage(objectUrl, blob, name);
-      // โชว์ปุ่มดาวน์โหลด + รูปไว้เสมอ เผื่อการเซฟอัตโนมัติไม่สำเร็จ
+      // ไม่เด้งเมนูแชร์ — โชว์รูป + ปุ่มดาวน์โหลดให้แตะเองด้านล่างเลย
       setFileName(name);
       setPngUrl(objectUrl);
-      if (result === "shared")
-        setSaveMsg("เปิดเมนูแชร์แล้ว — เลือก “บันทึกรูปภาพ” เพื่อเก็บไว้");
-      else if (result === "downloaded")
-        setSaveMsg("บันทึกรูปแล้ว ✓ (ถ้าไม่พบรูป ใช้ปุ่ม/รูปด้านล่างได้)");
-      else setSaveMsg("แตะปุ่มดาวน์โหลดด้านล่าง หรือกดค้างที่รูปเพื่อเซฟ");
+      setSaveMsg("แตะปุ่มเขียวด้านล่างเพื่อดาวน์โหลด หรือกดค้างที่รูปเพื่อเซฟ");
     } catch {
       setSaveMsg("สร้างรูปไม่สำเร็จ ลองใหม่อีกครั้ง");
     } finally {
