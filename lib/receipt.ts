@@ -24,9 +24,10 @@ export function isInAppBrowser(): boolean {
 
 type SaveResult = "shared" | "downloaded" | "manual";
 
-// พยายามบันทึก/แชร์รูป — คืนค่าวิธีที่สำเร็จ ("manual" = ให้ผู้ใช้กดค้างที่รูปเอง)
+// พยายามบันทึก/แชร์รูปอัตโนมัติ — คืนค่าวิธีที่สำเร็จ
+// หมายเหตุ: ไม่ว่าได้ผลแบบไหน หน้า success จะโชว์ปุ่มดาวน์โหลด + รูปให้เซฟเองไว้เสมอ
 export async function saveImage(
-  dataUrl: string,
+  objectUrl: string,
   blob: Blob,
   filename: string
 ): Promise<SaveResult> {
@@ -37,31 +38,31 @@ export async function saveImage(
     share?: (data?: { files?: File[]; title?: string }) => Promise<void>;
   };
 
-  // 1) Web Share API — ดีสุดบนมือถือ/ใน LINE (เปิดเมนูแชร์ → บันทึกรูปภาพ)
-  if (nav.canShare && nav.share && nav.canShare({ files: [file] })) {
+  // 1) Web Share API — ดีสุดบนมือถือ (ลองแม้ canShare จะไม่มี เพราะบาง WebView มี share แต่ไม่มี canShare)
+  if (nav.share) {
     try {
-      await nav.share({ files: [file], title: name });
-      return "shared";
+      if (!nav.canShare || nav.canShare({ files: [file] })) {
+        await nav.share({ files: [file], title: name });
+        return "shared";
+      }
     } catch {
       // ผู้ใช้ยกเลิก หรือไม่สำเร็จ → ไปวิธีถัดไป
     }
   }
 
-  // 2) ดาวน์โหลดปกติ — ใช้ได้บนเบราว์เซอร์จริง แต่มัก "เงียบ" ใน in-app browser
-  if (!isInAppBrowser()) {
-    try {
-      const link = document.createElement("a");
-      link.download = name;
-      link.href = dataUrl;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      return "downloaded";
-    } catch {
-      // ไปวิธีถัดไป
-    }
+  // 2) ดาวน์โหลดผ่าน blob URL — ได้ผลบน Android รวมถึง in-app browser ของ LINE
+  try {
+    const link = document.createElement("a");
+    link.href = objectUrl;
+    link.download = name;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    return "downloaded";
+  } catch {
+    // ไปวิธีถัดไป
   }
 
-  // 3) ให้ผู้ใช้กดค้างที่รูปเพื่อบันทึกเอง (ทำงานได้เสมอแม้ใน LINE)
+  // 3) ให้ผู้ใช้แตะปุ่มดาวน์โหลด/กดค้างที่รูปเอง
   return "manual";
 }

@@ -11,9 +11,11 @@ export default function SuccessPage() {
   const [loaded, setLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
   const [pngUrl, setPngUrl] = useState<string | null>(null);
+  const [fileName, setFileName] = useState("ใบสรุปออเดอร์.png");
   const [saveMsg, setSaveMsg] = useState("");
   const [inApp, setInApp] = useState(false);
   const receiptRef = useRef<HTMLDivElement>(null);
+  const urlRef = useRef<string | null>(null);
 
   useEffect(() => {
     try {
@@ -24,6 +26,9 @@ export default function SuccessPage() {
     }
     setInApp(isInAppBrowser());
     setLoaded(true);
+    return () => {
+      if (urlRef.current) URL.revokeObjectURL(urlRef.current);
+    };
   }, []);
 
   async function handleDownload() {
@@ -31,18 +36,22 @@ export default function SuccessPage() {
     setSaving(true);
     setSaveMsg("");
     try {
-      const { dataUrl, blob } = await nodeToPng(receiptRef.current);
-      const result = await saveImage(
-        dataUrl,
-        blob,
-        `ออเดอร์_${order.orderId}_${order.customerName}`
-      );
-      // โชว์รูปจริงไว้เสมอ เผื่อดาวน์โหลด/แชร์ไม่สำเร็จ ผู้ใช้กดค้างเซฟเองได้
-      setPngUrl(dataUrl);
+      const { blob } = await nodeToPng(receiptRef.current);
+      const name = `ออเดอร์_${order.orderId}_${order.customerName}.png`;
+      // สร้าง blob URL (ใช้ซ้ำทั้งดาวน์โหลด + แสดงรูป) — เซฟบน Android/LINE ได้ดีกว่า data URL
+      if (urlRef.current) URL.revokeObjectURL(urlRef.current);
+      const objectUrl = URL.createObjectURL(blob);
+      urlRef.current = objectUrl;
+
+      const result = await saveImage(objectUrl, blob, name);
+      // โชว์ปุ่มดาวน์โหลด + รูปไว้เสมอ เผื่อการเซฟอัตโนมัติไม่สำเร็จ
+      setFileName(name);
+      setPngUrl(objectUrl);
       if (result === "shared")
         setSaveMsg("เปิดเมนูแชร์แล้ว — เลือก “บันทึกรูปภาพ” เพื่อเก็บไว้");
-      else if (result === "downloaded") setSaveMsg("บันทึกรูปลงเครื่องแล้ว ✓");
-      else setSaveMsg("กดค้างที่รูปด้านล่าง แล้วเลือก “บันทึกรูปภาพ”");
+      else if (result === "downloaded")
+        setSaveMsg("บันทึกรูปแล้ว ✓ (ถ้าไม่พบรูป ใช้ปุ่ม/รูปด้านล่างได้)");
+      else setSaveMsg("แตะปุ่มดาวน์โหลดด้านล่าง หรือกดค้างที่รูปเพื่อเซฟ");
     } catch {
       setSaveMsg("สร้างรูปไม่สำเร็จ ลองใหม่อีกครั้ง");
     } finally {
@@ -106,7 +115,7 @@ export default function SuccessPage() {
         </Link>
       </div>
 
-      {/* รูปสำหรับกดค้างบันทึกเอง (fallback สากล โดยเฉพาะใน LINE) */}
+      {/* ช่องทางเซฟสำรอง (สำคัญสำหรับ LINE/Android): ปุ่มดาวน์โหลด + รูปให้กดค้าง */}
       {pngUrl && (
         <div className="mx-auto mt-5 max-w-[360px]">
           {saveMsg && (
@@ -115,8 +124,16 @@ export default function SuccessPage() {
             </p>
           )}
           <div className="rounded-xl border border-dashed border-brand/50 bg-orange-50/40 p-3 text-center">
+            {/* ปุ่มดาวน์โหลดที่ผู้ใช้แตะเอง — เวิร์กกับ Android/LINE */}
+            <a
+              href={pngUrl}
+              download={fileName}
+              className="mb-3 block w-full rounded-lg bg-green-600 py-2.5 font-bold text-white hover:bg-green-700"
+            >
+              ⬇ แตะเพื่อดาวน์โหลดรูป
+            </a>
             <p className="mb-2 text-xs font-medium text-brand-accent">
-              👇 กดค้างที่รูป แล้วเลือก “บันทึกรูปภาพ”
+              หรือ กดค้างที่รูป แล้วเลือก “บันทึกรูปภาพ”
             </p>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
@@ -124,6 +141,13 @@ export default function SuccessPage() {
               alt="ใบสรุปการสั่งซื้อ"
               className="mx-auto w-full rounded-lg border border-gray-200"
             />
+            {inApp && (
+              <p className="mt-3 rounded-md bg-amber-50 px-3 py-2 text-left text-xs text-amber-700">
+                ยังเซฟไม่ได้? แตะ <span className="font-semibold">⋯</span>{" "}
+                มุมขวาบน → <span className="font-semibold">“เปิดในเบราว์เซอร์”</span>{" "}
+                (Chrome) แล้วกดดาวน์โหลดอีกครั้ง จะเซฟได้แน่นอน
+              </p>
+            )}
           </div>
         </div>
       )}
