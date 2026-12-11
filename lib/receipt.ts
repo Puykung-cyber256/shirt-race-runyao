@@ -22,3 +22,20 @@ export function isInAppBrowser(): boolean {
   );
 }
 
+// ตรวจระบบปฏิบัติการมือถือ — ใช้เลือกคำแนะนำ "เปิดในเบราว์เซอร์"
+// เพราะตำแหน่งปุ่มของ LINE in-app browser บน Android/iOS อยู่คนละที่
+export function getMobileOS(): "ios" | "android" | "other" {
+  if (typeof navigator === "undefined") return "other";
+  const ua = navigator.userAgent || "";
+  if (/iPhone|iPad|iPod/i.test(ua)) return "ios";
+  if (/Android/i.test(ua)) return "android";
+  return "other";
+}
+
+// เปิดผ่าน in-app browser ของ LINE โดยเฉพาะไหม — เฉพาะ LINE เท่านั้นที่รองรับ
+// พารามิเตอร์ ?openExternalBrowser=1 เพื่อเด้งออกเบราว์เซอร์ภายนอก
+export function isLineBrowser(): boolean {
+  if (typeof navigator === "undefined") return false;
+  return /\bLine\b/i.test(navigator.userAgent || "");
+}
+

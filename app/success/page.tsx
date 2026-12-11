@@ -4,7 +4,59 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import type { CompletedOrder } from "@/lib/types";
 import ReceiptCard from "@/components/ReceiptCard";
-import { nodeToPng, isInAppBrowser } from "@/lib/receipt";
+import { nodeToPng, isInAppBrowser, getMobileOS } from "@/lib/receipt";
+
+type MobileOS = "ios" | "android" | "other";
+
+// คำแนะนำ "เปิดในเบราว์เซอร์" — ตำแหน่งปุ่มเมนูของ LINE in-app browser ต่างกันตาม
+// ระบบ (Android/iOS) + รุ่นเครื่อง + เวอร์ชัน LINE บางรุ่นปุ่มอยู่ "บน" บางรุ่นอยู่
+// "ล่าง" จึงบอก "ทั้งบน-ล่าง" + ลิสต์ไอคอนที่เป็นไปได้ และย้ำให้มองหาที่ขอบจอ
+function OpenInBrowserHint({ os }: { os: MobileOS }) {
+  if (os === "ios") {
+    return (
+      <>
+        แตะปุ่มเมนูของ LINE — ไอคอน{" "}
+        <span className="font-semibold">⋯</span> หรือ{" "}
+        <span className="font-semibold">↗ (แชร์)</span> ที่{" "}
+        <span className="font-semibold">ขอบจอ</span> (ส่วนใหญ่อยู่{" "}
+        <span className="font-semibold">ล่างขวา</span> บางรุ่น/บางเวอร์ชันอยู่{" "}
+        <span className="font-semibold">บนขวา</span>) → เลือก{" "}
+        <span className="font-semibold">“เปิดใน Safari”</span> หรือ{" "}
+        <span className="font-semibold">“เปิดในเบราว์เซอร์”</span>
+      </>
+    );
+  }
+  if (os === "android") {
+    return (
+      <>
+        แตะปุ่มเมนูของ LINE — ไอคอน{" "}
+        <span className="font-semibold">⋮</span> หรือ{" "}
+        <span className="font-semibold">⋯</span> ที่{" "}
+        <span className="font-semibold">ขอบจอ</span> (ส่วนใหญ่อยู่{" "}
+        <span className="font-semibold">บนขวา</span> บางรุ่นอยู่{" "}
+        <span className="font-semibold">ล่างขวา</span>) → เลือก{" "}
+        <span className="font-semibold">“เปิดในเบราว์เซอร์”</span> หรือ{" "}
+        <span className="font-semibold">“เปิดด้วยแอปอื่น”</span>
+      </>
+    );
+  }
+  // ไม่ทราบระบบ — บอกให้มองหาทั้งบนและล่าง ครอบคลุมทั้ง iPhone/Android
+  return (
+    <>
+      มองหาปุ่มเมนูของ LINE — ไอคอน{" "}
+      <span className="font-semibold">⋮ / ⋯ / ↗</span> ที่{" "}
+      <span className="font-semibold">ขอบจอ</span> (ลองดูทั้ง{" "}
+      <span className="font-semibold">บนขวา</span> และ{" "}
+      <span className="font-semibold">ล่างขวา</span>) → เลือก{" "}
+      <span className="font-semibold">“เปิดในเบราว์เซอร์”</span> หรือ{" "}
+      <span className="font-semibold">“เปิดใน Safari”</span>
+      <br />
+      <span className="opacity-80">
+        (iPhone ปุ่มมักอยู่ด้านล่าง · Android มักอยู่ด้านบน)
+      </span>
+    </>
+  );
+}
 
 export default function SuccessPage() {
   const [order, setOrder] = useState<CompletedOrder | null>(null);
@@ -14,6 +66,7 @@ export default function SuccessPage() {
   const [fileName, setFileName] = useState("ใบสรุปออเดอร์.png");
   const [saveMsg, setSaveMsg] = useState("");
   const [inApp, setInApp] = useState(false);
+  const [os, setOs] = useState<MobileOS>("other");
   const receiptRef = useRef<HTMLDivElement>(null);
   const urlRef = useRef<string | null>(null);
 
@@ -25,6 +78,7 @@ export default function SuccessPage() {
       /* ignore */
     }
     setInApp(isInAppBrowser());
+    setOs(getMobileOS());
     setLoaded(true);
     return () => {
       if (urlRef.current) URL.revokeObjectURL(urlRef.current);
@@ -89,12 +143,14 @@ export default function SuccessPage() {
             <span>📱</span> กำลังเปิดในแอป LINE
           </p>
           <p className="text-sm leading-relaxed">
-            การบันทึกรูปในแอป LINE มักใช้ไม่ได้ ถ้าต้องการบันทึกใบสรุป กรุณา
-            <span className="font-semibold">เปิดในเบราว์เซอร์</span>:
+            วิธีบันทึกใบสรุปที่ใช้ได้ทุกเครื่อง: กดปุ่ม{" "}
+            <span className="font-semibold">“บันทึกใบสรุปเป็นรูป”</span> ด้านล่าง
+            แล้ว <span className="font-semibold">กดค้างที่รูป → “บันทึกรูปภาพ”</span>
+          </p>
+          <p className="mt-2 text-xs leading-relaxed text-amber-700">
+            ถ้ายังเซฟไม่ได้ ให้เปิดในเบราว์เซอร์ก่อน:
             <br />
-            แตะ <span className="font-semibold">⋯</span> (มุมขวาบน) → เลือก{" "}
-            <span className="font-semibold">“เปิดในเบราว์เซอร์”</span>{" "}
-            แล้วกดบันทึกอีกครั้ง
+            <OpenInBrowserHint os={os} />
           </p>
         </div>
       )}
@@ -148,9 +204,8 @@ export default function SuccessPage() {
             />
             {inApp && (
               <p className="mt-3 rounded-md bg-amber-50 px-3 py-2 text-left text-xs text-amber-700">
-                ยังเซฟไม่ได้? แตะ <span className="font-semibold">⋯</span>{" "}
-                มุมขวาบน → <span className="font-semibold">“เปิดในเบราว์เซอร์”</span>{" "}
-                (Chrome) แล้วกดดาวน์โหลดอีกครั้ง จะเซฟได้แน่นอน
+                ยังเซฟไม่ได้? <OpenInBrowserHint os={os} /> แล้วกดดาวน์โหลดอีกครั้ง
+                จะเซฟได้แน่นอน
               </p>
             )}
           </div>
