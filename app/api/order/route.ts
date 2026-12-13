@@ -3,7 +3,7 @@ import { SHIRT } from "@/lib/config";
 import { piecesToText } from "@/lib/order";
 import { callAppsScript } from "@/lib/appsScript";
 import { getModelsWithPrice } from "@/lib/catalog";
-import { getOrderSettings } from "@/lib/settings";
+import { getEffectiveStatus } from "@/lib/settings";
 import type { OrderPayload, OrderPiece } from "@/lib/types";
 
 type AppsScriptCreateResult = {
@@ -12,6 +12,7 @@ type AppsScriptCreateResult = {
   timestamp?: string;
   slipUrl?: string;
   message?: string;
+  soldOut?: boolean;
 };
 
 export async function POST(req: Request) {
@@ -19,15 +20,15 @@ export async function POST(req: Request) {
     const body = (await req.json()) as OrderPayload;
     const { customerName, phone, pieces, paymentMethod, slipBase64 } = body;
 
-    // กันรับออเดอร์เมื่อแอดมินปิดรับ (เช็คฝั่ง server เสมอ ไม่เชื่อ client)
-    const settings = await getOrderSettings();
-    if (!settings.ordersOpen) {
+    // กันรับออเดอร์เมื่อปิดรับ/ยังไม่ถึงเวลา (เช็คฝั่ง server เสมอ ไม่เชื่อ client)
+    const status = await getEffectiveStatus();
+    if (!status.ordersOpen) {
       return NextResponse.json(
         {
           status: "error",
           closed: true,
           message:
-            settings.closedMessage?.trim() || "ขณะนี้ปิดรับออเดอร์ชั่วคราว",
+            status.closedMessage?.trim() || "ขณะนี้ปิดรับออเดอร์ชั่วคราว",
         },
         { status: 403 }
       );
@@ -83,6 +84,13 @@ export async function POST(req: Request) {
     });
 
     if (result.status !== "success") {
+      // สต็อกไม่พอ → 409 พร้อม flag ให้หน้าฟอร์มรีเฟรชคงเหลือ
+      if (result.soldOut) {
+        return NextResponse.json(
+          { status: "error", soldOut: true, message: result.message || "สินค้าบางรายการไม่พอ" },
+          { status: 409 }
+        );
+      }
       return NextResponse.json(
         { status: "error", message: result.message || "บันทึกไม่สำเร็จ" },
         { status: 502 }

@@ -12,6 +12,8 @@ type Props = {
   enabled: boolean;
   qty: number | "";
   sizes: string[];
+  // คงเหลือต่อไซส์ (เฉพาะไซส์ที่จำกัด) — ไม่มี key = ไม่จำกัด
+  remaining?: Record<string, number>;
   onToggle: (enabled: boolean) => void;
   onQtyChange: (qty: number | "") => void;
   onSizeChange: (pieceIndex: number, size: string) => void;
@@ -24,6 +26,7 @@ export default function ShirtCard({
   enabled,
   qty,
   sizes,
+  remaining,
   onToggle,
   onQtyChange,
   onSizeChange,
@@ -93,6 +96,29 @@ export default function ShirtCard({
         {/* ส่วนจำนวน + ไซส์ (แสดงเมื่อเลือกแบบนี้) */}
         {enabled && (
           <div className="flex-1">
+            {/* ชิปคงเหลือต่อไซส์ (เฉพาะไซส์ที่จำกัด) */}
+            {remaining && Object.keys(remaining).length > 0 && (
+              <div className="mb-2 flex flex-wrap gap-1.5">
+                {SHIRT.sizes
+                  .filter((s) => s in remaining)
+                  .map((s) => {
+                    const n = remaining[s];
+                    const sold = n <= 0;
+                    return (
+                      <span
+                        key={s}
+                        className={`rounded-md border px-2 py-0.5 text-xs ${
+                          sold
+                            ? "border-gray-200 text-gray-400 line-through"
+                            : "border-brand/40 text-brand-accent"
+                        }`}
+                      >
+                        {s} {sold ? "หมด" : `เหลือ ${n}`}
+                      </span>
+                    );
+                  })}
+              </div>
+            )}
             <label className="block text-sm font-medium">
               จำนวนที่สั่ง (ตัว)
               <input
@@ -129,11 +155,21 @@ export default function ShirtCard({
                       className="w-32 rounded border border-gray-300 px-2 py-1 text-sm focus:border-brand focus:outline-none"
                     >
                       <option value="">— เลือกไซส์ —</option>
-                      {SHIRT.sizes.map((s) => (
-                        <option key={s} value={s}>
-                          {s}
-                        </option>
-                      ))}
+                      {SHIRT.sizes.map((s) => {
+                        const rem = remaining ? remaining[s] : undefined;
+                        const limited = rem !== undefined;
+                        const sold = limited && rem <= 0;
+                        return (
+                          <option key={s} value={s} disabled={sold}>
+                            {s}
+                            {limited
+                              ? sold
+                                ? " · หมด"
+                                : ` · เหลือ ${rem}`
+                              : ""}
+                          </option>
+                        );
+                      })}
                     </select>
                   </div>
                 ))}

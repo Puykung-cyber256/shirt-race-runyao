@@ -2,13 +2,29 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { ADMIN_COOKIE, tokenMatches } from "@/lib/auth";
 import { callAppsScript } from "@/lib/appsScript";
-import { getOrderSettings, clearSettingsCache } from "@/lib/settings";
+import {
+  getStoredSettings,
+  computeEffective,
+  clearSettingsCache,
+} from "@/lib/settings";
 
-// GET (public) — สถานะเปิด/ปิดรับออเดอร์ + ข้อความ (ใช้ในหน้าสั่งซื้อ)
+// GET (public) — สถานะที่ใช้จริง (top-level) + ค่าดิบสำหรับแอดมินแก้ไข (settings)
 export async function GET() {
   try {
-    const s = await getOrderSettings();
-    return NextResponse.json({ ok: true, ...s });
+    const stored = await getStoredSettings();
+    const eff = computeEffective(stored);
+    return NextResponse.json({
+      ok: true,
+      ordersOpen: eff.ordersOpen,
+      closedMessage: eff.closedMessage,
+      settings: {
+        mode: stored.mode,
+        ordersOpen: stored.manualOpen,
+        closedMessage: stored.closedMessage,
+        openAt: stored.openAt,
+        closeAt: stored.closeAt,
+      },
+    });
   } catch (err) {
     return NextResponse.json(
       { ok: false, message: err instanceof Error ? err.message : "error" },
@@ -19,7 +35,13 @@ export async function GET() {
 
 type SaveResult = { status: "success" | "error"; message?: string };
 
-// POST (admin เท่านั้น) — บันทึกสถานะเปิด/ปิด + ข้อความแจ้งเหตุผล
+function msOrEmpty(v: unknown): number | "" {
+  if (v === "" || v === null || v === undefined) return "";
+  const n = Number(v);
+  return Number.isFinite(n) ? n : "";
+}
+
+// POST (admin เท่านั้น) — บันทึกโหมด/สวิตช์/ข้อความ/เวลาเปิด-ปิด
 export async function POST(req: Request) {
   const jar = await cookies();
   if (!tokenMatches(jar.get(ADMIN_COOKIE)?.value)) {
@@ -30,14 +52,23 @@ export async function POST(req: Request) {
     const body = (await req.json()) as {
       ordersOpen?: boolean;
       closedMessage?: string;
+      mode?: string;
+      openAt?: number | string | null;
+      closeAt?: number | string | null;
     };
-    const ordersOpen = body.ordersOpen !== false; // ค่าอื่น/undefined → เปิด
+    const ordersOpen = body.ordersOpen !== false;
     const closedMessage = String(body.closedMessage ?? "").slice(0, 500);
+    const mode = body.mode === "schedule" ? "schedule" : "manual";
+    const openAt = msOrEmpty(body.openAt);
+    const closeAt = msOrEmpty(body.closeAt);
 
     const result = await callAppsScript<SaveResult>({
       action: "saveSettings",
       ordersOpen,
       closedMessage,
+      mode,
+      openAt,
+      closeAt,
     });
 
     if (result.status !== "success") {
@@ -47,8 +78,8 @@ export async function POST(req: Request) {
       );
     }
 
-    clearSettingsCache(); // ให้หน้าลูกค้า/เซิร์ฟเวอร์เห็นสถานะใหม่ทันที
-    return NextResponse.json({ ok: true, ordersOpen, closedMessage });
+    clearSettingsCache();
+    return NextResponse.json({ ok: true });
   } catch (err) {
     return NextResponse.json(
       { ok: false, message: err instanceof Error ? err.message : "error" },

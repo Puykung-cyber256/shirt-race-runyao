@@ -9,6 +9,13 @@ import ShirtCard from "@/components/ShirtCard";
 import SlipUpload from "@/components/SlipUpload";
 
 type ModelState = { enabled: boolean; qty: number | ""; sizes: string[] };
+type CatalogModel = {
+  id: string;
+  name: string;
+  front: string;
+  back: string;
+  price: number;
+};
 
 function initModels(): Record<string, ModelState> {
   const obj: Record<string, ModelState> = {};
@@ -35,11 +42,32 @@ export default function OrderPage() {
   const [slipPreview, setSlipPreview] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
-  // ราคาต่อแบบ (ดึงจาก /api/catalog) — ยังไม่โหลดเสร็จใช้ค่าตั้งต้นไปก่อน
-  const [priceMap, setPriceMap] = useState<Record<string, number>>({});
+  // รายการแบบเสื้อ (ดึงจาก /api/catalog: ชื่อ/รูป/ราคา/ลำดับ ที่แอดมินตั้ง)
+  // ตั้งต้นจาก config ไปก่อน กัน API ช้า แล้วค่อยแทนที่
+  const [catalog, setCatalog] = useState<CatalogModel[]>(() =>
+    SHIRT.models.map((m) => ({
+      id: m.id,
+      name: m.name,
+      front: m.front,
+      back: m.back,
+      price: SHIRT.pricePerShirt,
+    }))
+  );
   // สถานะเปิด/ปิดรับออเดอร์ (ดึงจาก /api/settings) — ตั้งต้นถือว่าเปิด
   const [ordersOpen, setOrdersOpen] = useState(true);
   const [closedMessage, setClosedMessage] = useState("");
+  // คงเหลือต่อสี-ไซส์ "modelId|size" -> คงเหลือ (เฉพาะไซส์ที่จำกัด)
+  const [availability, setAvailability] = useState<Record<string, number>>({});
+
+  async function loadAvailability() {
+    try {
+      const res = await fetch("/api/availability", { cache: "no-store" });
+      const data = await res.json();
+      if (data.ok && data.remaining) setAvailability(data.remaining);
+    } catch {
+      /* ไม่มีข้อมูลคงเหลือ = ถือว่าไม่จำกัด */
+    }
+  }
 
   useEffect(() => {
     let active = true;
@@ -47,14 +75,27 @@ export default function OrderPage() {
       try {
         const res = await fetch("/api/catalog", { cache: "no-store" });
         const data = await res.json();
-        if (!active || !data.ok) return;
-        const map: Record<string, number> = {};
-        for (const m of data.models as { id: string; price?: number }[]) {
-          if (typeof m.price === "number") map[m.id] = m.price;
-        }
-        setPriceMap(map);
+        if (!active || !data.ok || !Array.isArray(data.models)) return;
+        const list = (data.models as CatalogModel[])
+          .filter((m) => m && m.id)
+          .map((m) => ({
+            id: m.id,
+            name: m.name,
+            front: m.front,
+            back: m.back,
+            price: typeof m.price === "number" ? m.price : SHIRT.pricePerShirt,
+          }));
+        if (list.length === 0) return;
+        setCatalog(list);
+        // ให้ state ของแต่ละแบบครบตามรายการใหม่ (คงค่าที่เลือกไว้)
+        setModels((prev) => {
+          const next = { ...prev };
+          for (const m of list)
+            if (!next[m.id]) next[m.id] = { enabled: false, qty: "", sizes: [] };
+          return next;
+        });
       } catch {
-        /* ใช้ราคาตั้งต้น */
+        /* ใช้รายการตั้งต้นจาก config */
       }
     })();
     return () => {
@@ -82,18 +123,29 @@ export default function OrderPage() {
     };
   }, []);
 
-  const priceOf = (id: string) => priceMap[id] ?? SHIRT.pricePerShirt;
+  useEffect(() => {
+    loadAvailability();
+  }, []);
+
+  // คงเหลือเฉพาะของแบบนี้ (size -> คงเหลือ) ส่งให้ ShirtCard
+  const remainOf = (modelId: string) => {
+    const r: Record<string, number> = {};
+    for (const s of SHIRT.sizes) {
+      const k = `${modelId}|${s}`;
+      if (k in availability) r[s] = availability[k];
+    }
+    return r;
+  };
 
   // ===== live totals =====
   const { pieces, totalQty, totalAmount } = useMemo(() => {
     const pcs: OrderPiece[] = [];
-    for (const m of SHIRT.models) {
+    for (const m of catalog) {
       const st = models[m.id];
-      if (!st.enabled) continue;
+      if (!st || !st.enabled) continue;
       const q = typeof st.qty === "number" ? st.qty : 0;
-      const price = priceMap[m.id] ?? SHIRT.pricePerShirt;
       for (let i = 0; i < q; i++) {
-        pcs.push({ modelId: m.id, modelName: m.name, size: st.sizes[i] ?? "", price });
+        pcs.push({ modelId: m.id, modelName: m.name, size: st.sizes[i] ?? "", price: m.price });
       }
     }
     return {
@@ -101,7 +153,7 @@ export default function OrderPage() {
       totalQty: pcs.length,
       totalAmount: pcs.reduce((s, p) => s + (p.price ?? SHIRT.pricePerShirt), 0),
     };
-  }, [models, priceMap]);
+  }, [models, catalog]);
 
   const groups = useMemo(() => groupPieces(pieces), [pieces]);
 
@@ -175,6 +227,10 @@ export default function OrderPage() {
         // แอดมินปิดรับระหว่างที่ลูกค้าเปิดหน้าค้างไว้ → ล็อกฟอร์ม + โชว์ข้อความ
         setOrdersOpen(false);
         setClosedMessage(data.message || "");
+      }
+      if (data.soldOut) {
+        // บางไซส์ถูกสั่งเต็มระหว่างทาง → รีเฟรชคงเหลือให้ตรงความจริง
+        await loadAvailability();
       }
       if (!res.ok || data.status !== "success") {
         throw new Error(data.message || "บันทึกออเดอร์ไม่สำเร็จ");
@@ -267,20 +323,25 @@ export default function OrderPage() {
               เลือกแบบเสื้อที่ต้องการ (เลือกได้มากกว่า 1 แบบ)
             </p>
             <div className="space-y-3">
-              {SHIRT.models.map((m, i) => (
-                <ShirtCard
-                  key={m.id}
-                  model={m}
-                  index={i}
-                  price={priceOf(m.id)}
-                  enabled={models[m.id].enabled}
-                  qty={models[m.id].qty}
-                  sizes={models[m.id].sizes}
-                  onToggle={(en) => handleToggle(m.id, en)}
-                  onQtyChange={(q) => handleQty(m.id, q)}
-                  onSizeChange={(idx, s) => handleSize(m.id, idx, s)}
-                />
-              ))}
+              {catalog.map((m, i) => {
+                const st = models[m.id];
+                if (!st) return null;
+                return (
+                  <ShirtCard
+                    key={m.id}
+                    model={m}
+                    index={i}
+                    price={m.price}
+                    enabled={st.enabled}
+                    qty={st.qty}
+                    sizes={st.sizes}
+                    remaining={remainOf(m.id)}
+                    onToggle={(en) => handleToggle(m.id, en)}
+                    onQtyChange={(q) => handleQty(m.id, q)}
+                    onSizeChange={(idx, s) => handleSize(m.id, idx, s)}
+                  />
+                );
+              })}
             </div>
           </div>
 

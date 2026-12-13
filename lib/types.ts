@@ -27,6 +27,7 @@ export type OrderResult = {
   timestamp?: string;
   message?: string;
   closed?: boolean; // true เมื่อถูกปฏิเสธเพราะปิดรับออเดอร์
+  soldOut?: boolean; // true เมื่อถูกปฏิเสธเพราะจำนวนคงเหลือไม่พอ
 };
 
 // ออเดอร์ที่บันทึกสำเร็จแล้ว (เก็บชั่วคราวใน sessionStorage เพื่อโชว์หน้า success)
