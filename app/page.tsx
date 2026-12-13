@@ -37,6 +37,9 @@ export default function OrderPage() {
   const [error, setError] = useState("");
   // ราคาต่อแบบ (ดึงจาก /api/catalog) — ยังไม่โหลดเสร็จใช้ค่าตั้งต้นไปก่อน
   const [priceMap, setPriceMap] = useState<Record<string, number>>({});
+  // สถานะเปิด/ปิดรับออเดอร์ (ดึงจาก /api/settings) — ตั้งต้นถือว่าเปิด
+  const [ordersOpen, setOrdersOpen] = useState(true);
+  const [closedMessage, setClosedMessage] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -52,6 +55,26 @@ export default function OrderPage() {
         setPriceMap(map);
       } catch {
         /* ใช้ราคาตั้งต้น */
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const res = await fetch("/api/settings", { cache: "no-store" });
+        const data = await res.json();
+        if (!active || !data.ok) return;
+        setOrdersOpen(data.ordersOpen !== false);
+        setClosedMessage(
+          typeof data.closedMessage === "string" ? data.closedMessage : ""
+        );
+      } catch {
+        /* โหลดไม่ได้ → ถือว่าเปิดรับ */
       }
     })();
     return () => {
@@ -117,6 +140,8 @@ export default function OrderPage() {
     e.preventDefault();
     setError("");
 
+    if (!ordersOpen)
+      return setError(closedMessage.trim() || "ขณะนี้ปิดรับออเดอร์ชั่วคราว");
     if (!customerName.trim()) return setError("กรุณากรอกชื่อ-นามสกุล");
     if (!/^[0-9]{9,10}$/.test(phone.trim()))
       return setError("กรุณากรอกเบอร์โทรให้ถูกต้อง (ตัวเลข 9-10 หลัก)");
@@ -146,6 +171,11 @@ export default function OrderPage() {
         }),
       });
       const data: OrderResult = await res.json();
+      if (data.closed) {
+        // แอดมินปิดรับระหว่างที่ลูกค้าเปิดหน้าค้างไว้ → ล็อกฟอร์ม + โชว์ข้อความ
+        setOrdersOpen(false);
+        setClosedMessage(data.message || "");
+      }
       if (!res.ok || data.status !== "success") {
         throw new Error(data.message || "บันทึกออเดอร์ไม่สำเร็จ");
       }
@@ -185,7 +215,27 @@ export default function OrderPage() {
           <p className="text-sm text-gray-500">ราคาตามแต่ละแบบเสื้อด้านล่าง</p>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        {/* ปิดรับออเดอร์ชั่วคราว — ล็อกฟอร์มด้านล่าง + โชว์เหตุผล */}
+        {!ordersOpen && (
+          <div className="mb-4 rounded-xl border border-red-300 bg-red-50 p-4 text-center text-red-700">
+            <p className="mb-1 font-bold">🚫 ปิดรับออเดอร์ชั่วคราว</p>
+            {closedMessage.trim() ? (
+              <p className="whitespace-pre-line text-sm leading-relaxed">
+                {closedMessage}
+              </p>
+            ) : (
+              <p className="text-sm leading-relaxed">
+                ขณะนี้ยังไม่เปิดรับสั่งเสื้อ กรุณากลับมาใหม่ภายหลัง
+              </p>
+            )}
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit}>
+          <fieldset
+            disabled={!ordersOpen}
+            className="space-y-4 disabled:opacity-60"
+          >
           {/* ชื่อ + เบอร์ */}
           <div>
             <label className="mb-1 block text-sm font-semibold">
@@ -310,8 +360,13 @@ export default function OrderPage() {
             disabled={submitting}
             className="w-full rounded-lg bg-brand py-3.5 text-base font-bold text-white transition hover:bg-brand-dark disabled:bg-gray-400"
           >
-            {submitting ? "กำลังบันทึกข้อมูล..." : "ยืนยันการสั่งซื้อ"}
+            {!ordersOpen
+              ? "ปิดรับออเดอร์ชั่วคราว"
+              : submitting
+              ? "กำลังบันทึกข้อมูล..."
+              : "ยืนยันการสั่งซื้อ"}
           </button>
+          </fieldset>
         </form>
       </div>
 

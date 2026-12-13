@@ -16,7 +16,7 @@ export default function AdminPage() {
   const [loadError, setLoadError] = useState("");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
-  const [tab, setTab] = useState<"summary" | "prices">("summary");
+  const [tab, setTab] = useState<"summary" | "prices" | "settings">("summary");
 
   async function loadOrders() {
     setLoading(true);
@@ -197,10 +197,17 @@ export default function AdminPage() {
           onClick={() => setTab("prices")}
           label="ตั้งราคาเสื้อ"
         />
+        <TabButton
+          active={tab === "settings"}
+          onClick={() => setTab("settings")}
+          label="เปิด/ปิดรับออเดอร์"
+        />
       </div>
 
       {tab === "prices" ? (
         <PricesTab />
+      ) : tab === "settings" ? (
+        <SettingsTab />
       ) : (
         <>
       {loadError && (
@@ -558,6 +565,148 @@ function PricesTab() {
           className="rounded-lg bg-brand px-5 py-2.5 text-sm font-bold text-white hover:bg-brand-dark disabled:bg-gray-300"
         >
           {saving ? "กำลังบันทึก..." : "บันทึกราคา"}
+        </button>
+        <button
+          onClick={load}
+          disabled={saving}
+          className="rounded-md border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-600 hover:bg-gray-50"
+        >
+          โหลดค่าล่าสุด
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ===== แท็บเปิด/ปิดรับออเดอร์ =====
+function SettingsTab() {
+  const [ordersOpen, setOrdersOpen] = useState(true);
+  const [closedMessage, setClosedMessage] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [msg, setMsg] = useState("");
+  const [err, setErr] = useState("");
+
+  async function load() {
+    setLoading(true);
+    setErr("");
+    try {
+      const res = await fetch("/api/settings", { cache: "no-store" });
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.message || "โหลดการตั้งค่าไม่สำเร็จ");
+      setOrdersOpen(data.ordersOpen !== false);
+      setClosedMessage(
+        typeof data.closedMessage === "string" ? data.closedMessage : ""
+      );
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "เกิดข้อผิดพลาด");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function handleSave() {
+    setSaving(true);
+    setMsg("");
+    setErr("");
+    try {
+      const res = await fetch("/api/settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ordersOpen, closedMessage }),
+      });
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.message || "บันทึกไม่สำเร็จ");
+      setMsg("บันทึกการตั้งค่าเรียบร้อยแล้ว ✓");
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "เกิดข้อผิดพลาด");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (loading) {
+    return <p className="text-sm text-gray-500">กำลังโหลดการตั้งค่า...</p>;
+  }
+
+  return (
+    <div className="rounded-xl border border-gray-200 bg-white p-4 sm:p-6">
+      <h2 className="mb-1 text-base font-bold text-brand-accent">
+        เปิด/ปิดรับออเดอร์
+      </h2>
+      <p className="mb-4 text-sm text-gray-500">
+        เมื่อปิด ลูกค้าจะยังเห็นหน้าสั่งเสื้ออยู่ แต่กรอกข้อมูลและกดสั่งไม่ได้
+        พร้อมแสดงข้อความด้านล่าง
+      </p>
+
+      {/* สวิตช์เปิด/ปิด */}
+      <div className="flex items-center justify-between rounded-lg border border-gray-200 bg-orange-50/40 px-4 py-3">
+        <div>
+          <p className="font-semibold">สถานะรับออเดอร์</p>
+          <p
+            className={`text-sm font-medium ${
+              ordersOpen ? "text-green-600" : "text-red-600"
+            }`}
+          >
+            {ordersOpen ? "🟢 เปิดรับอยู่" : "🔴 ปิดรับอยู่"}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setOrdersOpen((v) => !v)}
+          role="switch"
+          aria-checked={ordersOpen}
+          className={`relative h-7 w-12 shrink-0 rounded-full transition ${
+            ordersOpen ? "bg-green-500" : "bg-gray-300"
+          }`}
+        >
+          <span
+            className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-all ${
+              ordersOpen ? "left-[22px]" : "left-0.5"
+            }`}
+          />
+        </button>
+      </div>
+
+      {/* ข้อความแจ้งเหตุผล */}
+      <label className="mb-1 mt-4 block text-sm font-semibold">
+        ข้อความเมื่อปิดรับ (แสดงให้ลูกค้าเห็น)
+      </label>
+      <textarea
+        value={closedMessage}
+        onChange={(e) => setClosedMessage(e.target.value)}
+        rows={3}
+        maxLength={500}
+        placeholder="เช่น ปิดปรับปรุงชั่วคราว ยังไม่เปิดรับยอดสั่งเสื้อ"
+        className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-brand focus:outline-none"
+      />
+      <p className="mt-1 text-right text-xs text-gray-400">
+        {closedMessage.length}/500
+      </p>
+
+      {err && (
+        <p className="mt-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-600">
+          {err}
+        </p>
+      )}
+      {msg && (
+        <p className="mt-3 rounded-md bg-green-50 px-3 py-2 text-sm text-green-700">
+          {msg}
+        </p>
+      )}
+
+      <div className="mt-4 flex items-center gap-2">
+        <button
+          onClick={handleSave}
+          disabled={saving}
+          className="rounded-lg bg-brand px-5 py-2.5 text-sm font-bold text-white hover:bg-brand-dark disabled:bg-gray-300"
+        >
+          {saving ? "กำลังบันทึก..." : "บันทึกการตั้งค่า"}
         </button>
         <button
           onClick={load}

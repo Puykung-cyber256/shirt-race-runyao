@@ -40,6 +40,8 @@ function doPost(e) {
     if (body.action === "list") return listOrders(props);
     if (body.action === "listPrices") return listPrices(props);
     if (body.action === "savePrices") return savePrices(body, props);
+    if (body.action === "getSettings") return getSettings(props);
+    if (body.action === "saveSettings") return saveSettings(body, props);
     return jsonOut({ status: "error", message: "unknown action" });
   } catch (err) {
     return jsonOut({ status: "error", message: String(err) });
@@ -189,6 +191,62 @@ function savePrices(data, props) {
   }
 
   return jsonOut({ status: "success", saved: rows.length });
+}
+
+// ===================================================================
+//  ตั้งค่าร้าน — เก็บในชีต "Settings" (คอลัมน์: Key | Value)
+//  ใช้คุมสถานะเปิด/ปิดรับออเดอร์ + ข้อความแจ้งเหตุผล
+// ===================================================================
+
+var SETTINGS_SHEET = "Settings";
+var SETTINGS_HEADERS = ["Key", "Value"];
+
+function getSettingsSheet(props) {
+  var ss = SpreadsheetApp.openById(props.getProperty("SHEET_ID"));
+  var sheet = ss.getSheetByName(SETTINGS_SHEET);
+  if (!sheet) {
+    sheet = ss.insertSheet(SETTINGS_SHEET);
+    sheet.appendRow(SETTINGS_HEADERS);
+    sheet.getRange(1, 1, 1, SETTINGS_HEADERS.length).setFontWeight("bold");
+    sheet.setFrozenRows(1);
+  }
+  return sheet;
+}
+
+function getSettings(props) {
+  var sheet = getSettingsSheet(props);
+  var values = sheet.getDataRange().getValues();
+  var map = {};
+  for (var i = 1; i < values.length; i++) {
+    var k = String(values[i][0]).trim();
+    if (!k) continue;
+    map[k] = values[i][1];
+  }
+  // ค่าตั้งต้น: เปิดรับออเดอร์ (ยังไม่เคยตั้งค่า = เปิด)
+  var ordersOpen =
+    map.ordersOpen === undefined ? true : String(map.ordersOpen) === "true";
+  var closedMessage =
+    map.closedMessage === undefined ? "" : String(map.closedMessage);
+  return jsonOut({
+    status: "success",
+    ordersOpen: ordersOpen,
+    closedMessage: closedMessage,
+  });
+}
+
+function saveSettings(data, props) {
+  var sheet = getSettingsSheet(props);
+  // เขียนทับทั้งชีต (คงหัวตาราง)
+  var lastRow = sheet.getLastRow();
+  if (lastRow > 1) {
+    sheet.getRange(2, 1, lastRow - 1, SETTINGS_HEADERS.length).clearContent();
+  }
+  var rows = [
+    ["ordersOpen", data.ordersOpen ? "true" : "false"],
+    ["closedMessage", String(data.closedMessage || "")],
+  ];
+  sheet.getRange(2, 1, rows.length, SETTINGS_HEADERS.length).setValues(rows);
+  return jsonOut({ status: "success" });
 }
 
 function jsonOut(obj) {

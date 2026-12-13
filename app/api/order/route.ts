@@ -3,6 +3,7 @@ import { SHIRT } from "@/lib/config";
 import { piecesToText } from "@/lib/order";
 import { callAppsScript } from "@/lib/appsScript";
 import { getModelsWithPrice } from "@/lib/catalog";
+import { getOrderSettings } from "@/lib/settings";
 import type { OrderPayload, OrderPiece } from "@/lib/types";
 
 type AppsScriptCreateResult = {
@@ -17,6 +18,20 @@ export async function POST(req: Request) {
   try {
     const body = (await req.json()) as OrderPayload;
     const { customerName, phone, pieces, paymentMethod, slipBase64 } = body;
+
+    // กันรับออเดอร์เมื่อแอดมินปิดรับ (เช็คฝั่ง server เสมอ ไม่เชื่อ client)
+    const settings = await getOrderSettings();
+    if (!settings.ordersOpen) {
+      return NextResponse.json(
+        {
+          status: "error",
+          closed: true,
+          message:
+            settings.closedMessage?.trim() || "ขณะนี้ปิดรับออเดอร์ชั่วคราว",
+        },
+        { status: 403 }
+      );
+    }
 
     // ตรวจความถูกต้องฝั่ง server
     if (!customerName?.trim() || !phone?.trim()) {

@@ -26,6 +26,7 @@ export type OrderResult = {
   totalAmount?: number;
   timestamp?: string;
   message?: string;
+  closed?: boolean; // true เมื่อถูกปฏิเสธเพราะปิดรับออเดอร์
 };
 
 // ออเดอร์ที่บันทึกสำเร็จแล้ว (เก็บชั่วคราวใน sessionStorage เพื่อโชว์หน้า success)
